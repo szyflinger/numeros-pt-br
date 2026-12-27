@@ -1,0 +1,18 @@
+/* Células editáveis: o número formatado cobre o <input> até ele receber o foco. */
+.bases-table-cell { position: relative; }
+
+.bases-table-cell > input.nptbr-input:not(:focus) { color: transparent !important; }
+
+.bases-table-cell > .nptbr-view {
+  position: absolute;
+  inset-inline: 0;
+  pointer-events: none;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.bases-table-cell > input:focus + .nptbr-view,
+.bases-table-cell > .nptbr-view:empty { display: none; }
