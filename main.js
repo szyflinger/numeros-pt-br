@@ -5,8 +5,23 @@ const { Plugin, PluginSettingTab, Setting, NumberValue, StringValue, BasesEntry,
 const DEFAULTS = {
   casas: "auto",            // "auto" ou "0".."6"
   textos: true,             // formata resultados de toFixed() e "R$ 1234.50" em fórmulas
-  excluidas: "ano, year",   // propriedades que ficam sem formatação
+  ignorar: ["ano", "year", "cartão"], // propriedades que ficam sem formatação
 };
+
+/** Compara nomes sem diferenciar maiúsculas nem acentos: "Cartão" = "cartao". */
+const normalize = (s) => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+
+/** Ajustes salvos + padrões. A 1.0.0 guardava as propriedades num texto ("excluidas"). */
+function loadSettings(data) {
+  const s = Object.assign({}, DEFAULTS, data);
+  if (Array.isArray(data?.ignorar)) s.ignorar = [...data.ignorar];
+  else if (typeof data?.excluidas === "string") {
+    s.ignorar = data.excluidas.split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
+    if (!s.ignorar.some((x) => normalize(x) === "cartao")) s.ignorar.push("cartão");
+  } else s.ignorar = [...DEFAULTS.ignorar];
+  delete s.excluidas;
+  return s;
+}
 
 const formatters = new Map();
 function formatter(casas) {
@@ -64,7 +79,7 @@ function patch(obj, name, make) {
 
 class NumerosPtBr extends Plugin {
   async onload() {
-    this.settings = Object.assign({}, DEFAULTS, await this.loadData());
+    this.settings = loadSettings(await this.loadData());
     this.parseExcluded();
     this.origin = new WeakMap(); // valor -> id da propriedade de onde veio
     this.addSettingTab(new Ajustes(this.app, this));
@@ -82,14 +97,12 @@ class NumerosPtBr extends Plugin {
   }
 
   parseExcluded() {
-    this.excluded = new Set(
-      this.settings.excluidas.split(/[,\n]/).map((s) => s.trim().toLowerCase()).filter(Boolean)
-    );
+    this.excluded = new Set(this.settings.ignorar.map(normalize));
   }
 
   isExcluded(prop) {
     if (!prop) return false;
-    const p = String(prop).toLowerCase();
+    const p = normalize(prop);
     return this.excluded.has(p) || this.excluded.has(p.replace(/^(note|formula|file)\./, ""));
   }
 
@@ -209,18 +222,53 @@ class Ajustes extends PluginSettingTab {
       });
 
     new Setting(containerEl)
-      .setName("Propriedades sem formatação")
-      .setDesc("Nomes separados por vírgula. Útil para anos e códigos: 2026 não vira 2.026.")
-      .addText((t) => t.setPlaceholder("ano, código").setValue(s.excluidas)
-        .onChange((v) => { s.excluidas = v; plugin.save(); }));
-
-    new Setting(containerEl)
       .setName("Formatar textos numéricos em fórmulas")
       .setDesc("Inclui o resultado de toFixed() e textos como \"R$ 1234.50\" e \"12.5%\".")
       .addToggle((t) => t.setValue(s.textos).onChange((v) => { s.textos = v; plugin.save(); }));
+
+    new Setting(containerEl)
+      .setName("Propriedades ignoradas")
+      .setDesc("Propriedades do frontmatter que ficam sem formatação, como anos e códigos (2026 não vira 2.026). Maiúsculas e acentos não fazem diferença.")
+      .setHeading();
+
+    let input;
+    const add = () => {
+      const have = new Set(s.ignorar.map(normalize));
+      const names = input.getValue().split(",").map((x) => x.trim()).filter((x) => {
+        const n = normalize(x);
+        return n && !have.has(n) && have.add(n);
+      });
+      if (names.length) {
+        s.ignorar.push(...names);
+        plugin.save();
+      }
+      this.display();
+    };
+    new Setting(containerEl)
+      .setName("Adicionar propriedade")
+      .addText((t) => {
+        input = t;
+        t.setPlaceholder("nome da propriedade");
+        t.inputEl.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" && !e.isComposing) add();
+        });
+      })
+      .addButton((b) => b.setButtonText("Adicionar").setCta().onClick(add));
+
+    for (const nome of s.ignorar) {
+      new Setting(containerEl).setName(nome).addExtraButton((b) => b
+        .setIcon("trash-2")
+        .setTooltip("Remover " + nome)
+        .onClick(() => {
+          s.ignorar = s.ignorar.filter((x) => x !== nome);
+          plugin.save();
+          this.display();
+        }));
+    }
   }
 }
 
 module.exports = NumerosPtBr;
 module.exports.formatNumber = formatNumber;
 module.exports.formatText = formatText;
+module.exports.loadSettings = loadSettings;

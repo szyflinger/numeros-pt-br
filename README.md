@@ -9,7 +9,7 @@ Plugin do Obsidian: exibe os números do Bases no formato brasileiro. `1234567.8
 ## Ajustes
 
 - **Casas decimais:** automático ou de 0 a 6.
-- **Propriedades sem formatação:** por padrão, `ano` e `year`.
+- **Propriedades ignoradas:** lista das propriedades do frontmatter que ficam sem formatação. Vem com `ano`, `year` e `cartão`; adicione ou remova à vontade. Maiúsculas e acentos não fazem diferença.
 - **Formatar textos numéricos em fórmulas:** `toFixed()`, `"R$ 1234.50"`, `"12.5%"`. Textos com exatamente 3 casas decimais não mudam, porque `1.234` pode já ser milhar.
 
 ## Instalação
